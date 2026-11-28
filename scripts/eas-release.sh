@@ -240,6 +240,8 @@ finish)
 
   git -C "$ROOT" tag -a "$TAG" "$COMMIT" -m "fingerprint=$FP"
   git -C "$ROOT" push -q origin "$TAG"
+  pre=(); [ "$ACT" != auto ] || pre=(--prerelease)
+  (cd "$ROOT" && bash scripts/expo-release/github-release.sh "$TAG" ${pre[@]+"${pre[@]}"})
   echo "✅ $TAG 업로드 ($ACT, EAS Build $ID)"
   cd "$ROOT"; cleanup
   ;;

@@ -285,13 +285,14 @@ sleep 5; RUN=$(gh run list --workflow expo-release.yml --limit 1 --json database
 gh run watch "$RUN" --exit-status
 ```
 
-- 성공: 플랫폼별로 무엇이 올라갔는지(빌드/앱 정보/스크린샷), 태그를 보고한다.
+- 성공: 플랫폼별로 무엇이 올라갔는지(빌드/앱 정보/스크린샷), 태그와 GitHub 릴리스 주소(`gh release view <태그> --json url -q .url`)를 보고한다.
   - iOS: **심사 제출은 사람이 App Store Connect에서 한다**(철회 후 재제출한 경우만 워크플로가 다시 제출). 빌드 처리에 몇 분~수십 분.
   - Android: `release_status`가 `completed`면 그 트랙에 출시(production이면 검토 제출)됐고, `draft`면 Play Console에서 사람이 출시한다.
 - 실패: `gh run view "$RUN" --log-failed | tail -60`을 읽고 원인을 요약한다. 고칠 수 있으면 고치고,
   **이미 업로드된 빌드 번호로 다시 올리지 않는지** 확인한 뒤 `gh workflow run expo-release.yml -f ios=true`처럼 수동 실행한다.
 - 태그가 안 생겼는데 빌드가 올라가 있으면(태그 단계 전에 실패) 직접 찍는다 — fingerprint를 꼭 넣는다(릴리스 커밋 기준 `fingerprint.sh check --clean`과 같은 조건으로 잰 hash):
   `git tag -a ios-v<버전>-<빌드> <릴리스 커밋> -m "fingerprint=<hash>" && git push origin ios-v<버전>-<빌드>`
+  그다음 GitHub 릴리스도 만든다: `bash scripts/expo-release/github-release.sh ios-v<버전>-<빌드>`(테스트 트랙 자동 빌드면 `--prerelease`).
   태그가 없으면 그 플랫폼은 다음 머지 때 OTA 대신 다시 빌드된다.
 - **시작조차 못 하고 실패**(billing·spending limit)했으면 → 아래 대체 경로로 같은 커밋을 낸다.
 
@@ -325,6 +326,13 @@ gh run watch "$RUN" --exit-status
 - Android는 따로 할 것 없다 — 위 키스토어로 매번 로컬 자격증명을 만든다.
 
 ## 참고
+
+- GitHub 릴리스: 스토어에 올린 빌드마다 태그 `<플랫폼>-v<버전>-<빌드>`로 릴리스가 생긴다. 노트는 그 커밋의 업데이트 내용
+  (iOS `release_notes.txt`, Android `changelogs/<빌드>.txt`)과 같은 플랫폼의 지난 태그 이후 커밋이다. 테스트 트랙 자동 빌드(auto)의 릴리스는 사전 릴리스로 만든다.
+  OTA 업데이트는 스토어 빌드가 아니어서 릴리스를 만들지 않는다. 릴리스가 없는 지난 태그까지 만들려면 `bash scripts/expo-release/github-release.sh --backfill`.
+  릴리스를 못 만들어도 업로드는 실패로 치지 않는다.
+- 이미 설치한 저장소에 `scripts/expo-release/github-release.sh`가 없으면 릴리스 모드 0단계에서 이 스킬의 `scripts/`를 복사하고,
+  워크플로의 두 "태그" 단계를 `templates/workflows/expo-release.yml`의 "태그·GitHub 릴리스" 단계로 바꾼다(릴리스 커밋과 함께 커밋한다).
 
 - 서명만 확인: `gh workflow run expo-release.yml -f ios=true -f android=true -f dry_run=true`
 - 앱 정보만 반영: `gh workflow run expo-release.yml -f metadata=true [-f screenshots=true]`

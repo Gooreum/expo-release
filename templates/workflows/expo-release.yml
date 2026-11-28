@@ -13,6 +13,7 @@
 #   fastlane/android                 → Play 앱 정보·스크린샷
 #
 # 스토어 빌드가 올라가면 태그 <플랫폼>-v<버전>-<빌드>를 찍고 메시지에 fingerprint=<hash>를 남긴다.
+# 그 태그로 GitHub 릴리스도 만든다(scripts/expo-release/github-release.sh). 테스트 트랙 자동 빌드의 릴리스는 사전 릴리스로 만든다.
 # 자동 빌드는 app.json을 커밋하지 않는다 — 빌드 번호는 태그가 기록이다(version.sh next).
 #
 # 시크릿
@@ -244,12 +245,17 @@ jobs:
           read -r v _ _ < <(bash scripts/expo-release/version.sh get)
           fastlane ios metadata screenshots:${{ needs.plan.outputs.ios_screenshots }} \
             version:"$v" cancel_review:${{ inputs.cancel_review || false }}
-      - name: 태그
+      - name: 태그·GitHub 릴리스
         if: env.ACT != 'none' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
             tag -a "${{ steps.fp.outputs.tag }}" -m "fingerprint=${{ steps.fp.outputs.hash }}"
           git push origin "${{ steps.fp.outputs.tag }}"
+          # 업데이트 내용과 지난 태그 이후 커밋으로 GitHub 릴리스를 만든다. 테스트 빌드(auto)는 사전 릴리스로 만든다
+          pre=(); [ "$ACT" != auto ] || pre=(--prerelease)
+          bash scripts/expo-release/github-release.sh "${{ steps.fp.outputs.tag }}" ${pre[@]+"${pre[@]}"}
           echo "::notice title=iOS::${{ steps.fp.outputs.tag }} 업로드 ($ACT) — TestFlight 처리 후 사용 가능. 심사 제출은 App Store Connect에서."
       - name: 키·비밀 파일 지우기
         if: always()
@@ -344,12 +350,16 @@ jobs:
             t=$(cfg auto.android_track); extra=(track:"${t:-internal}" release_status:completed)
           fi
           fastlane android upload aab:"$aab" metadata:${{ needs.plan.outputs.android_meta }} "${extra[@]}"
-      - name: 태그
+      - name: 태그·GitHub 릴리스
         if: env.ACT != 'none' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
             tag -a "${{ steps.fp.outputs.tag }}" -m "fingerprint=${{ steps.fp.outputs.hash }}"
           git push origin "${{ steps.fp.outputs.tag }}"
+          pre=(); [ "$ACT" != auto ] || pre=(--prerelease)
+          bash scripts/expo-release/github-release.sh "${{ steps.fp.outputs.tag }}" ${pre[@]+"${pre[@]}"}
           echo "::notice title=Android::${{ steps.fp.outputs.tag }} 업로드 ($ACT)"
       - name: 키·비밀 파일 지우기
         if: always()
